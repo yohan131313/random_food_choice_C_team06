@@ -1,3 +1,4 @@
+
 #include <stdlib.h>        // rand() 함수 사용을 위한 헤더
 #include "restaurant.h"    // 구조체, 열거형, 함수 원형 사용
 
@@ -6,12 +7,17 @@
 // 사용자가 설정한 거리, 예산, 음식 종류 등을 기준으로 식당을 검사
 int filterRestaurants(Restaurant *r, UserSettings *user) {
 
+    // 잘못된 포인터가 전달되면 제외
+    if (r == NULL || user == NULL)
+        return 0;
+
     // 식당의 거리가 설정한 검색 범위를 초과하면 제외
-    if (r->distance > user->radius)
+    if (user->radius > 0 && r->distance > user->radius)
         return 0;
 
     // 식당 가격이 사용자의 최대 예산을 초과하면 제외
-    if (r->price > user->maxBudget)
+    // maxBudget이 0 이하라면 예산 제한을 적용하지 않음
+    if (user->maxBudget > 0 && r->price > user->maxBudget)
         return 0;
 
     // 특정 음식 카테고리를 선택했다면 해당 카테고리만 허용
@@ -54,6 +60,10 @@ double getRecentPenalty(int count) {
 // 사용자의 선호도와 최근 식사 기록을 반영
 double getCategoryWeight(Category category, UserSettings *user) {
 
+    // 잘못된 카테고리나 포인터가 전달되면 기본 가중치 반환
+    if (user == NULL || category < KOREAN || category >= CATEGORY_COUNT)
+        return 1.0;
+
     // 모든 카테고리의 기본 가중치는 1.0
     double weight = 1.0;
 
@@ -76,15 +86,19 @@ double getCategoryWeight(Category category, UserSettings *user) {
 // 4. 별점과 리뷰 수를 이용한 식당 품질 가중치 계산
 double getQualityWeight(Restaurant *r, UserSettings *user) {
 
+    // 잘못된 포인터가 전달되면 기본 가중치 반환
+    if (r == NULL || user == NULL)
+        return 1.0;
+
     // 기본 가중치는 1.0
     double weight = 1.0;
 
-    // 사용자가 별점 반영을 선택했다면 별점을 가중치에 적용
-    if (user->useRating)
+    // 사용자가 별점 반영을 선택했고 별점 정보가 있다면 별점을 가중치에 적용
+    if (user->useRating && r->rating > 0)
         weight *= 1.0 + r->rating / 10.0;
 
-    // 사용자가 리뷰 수 반영을 선택했다면 리뷰 수를 가중치에 적용
-    if (user->useReview) {
+    // 사용자가 리뷰 수 반영을 선택했고 리뷰 정보가 있다면 리뷰 수를 가중치에 적용
+    if (user->useReview && r->reviewCount > 0) {
 
         int reviews = r->reviewCount;
 
@@ -106,12 +120,17 @@ double getQualityWeight(Restaurant *r, UserSettings *user) {
 // 가중치가 높은 항목일수록 선택될 확률이 높아짐
 int weightedRandom(double weights[], int count) {
 
+    // 잘못된 배열이나 개수가 전달되면 -1 반환
+    if (weights == NULL || count <= 0)
+        return -1;
+
     // 모든 항목의 가중치를 더할 변수
     double totalWeight = 0;
 
     // 전체 가중치 합계 계산
     for (int i = 0; i < count; i++) {
-        totalWeight += weights[i];
+        if (weights[i] > 0)
+            totalWeight += weights[i];
     }
 
     // 전체 가중치가 0 이하라면 선택할 수 없으므로 -1 반환
@@ -120,10 +139,13 @@ int weightedRandom(double weights[], int count) {
 
     // 0부터 전체 가중치 합계 사이의 무작위 숫자 생성
     double randomValue =
-        ((double)rand() / RAND_MAX) * totalWeight;
+        ((double)rand() / ((double)RAND_MAX + 1.0)) * totalWeight;
 
     // 무작위 숫자에서 각 항목의 가중치를 차례대로 뺌
     for (int i = 0; i < count; i++) {
+
+        if (weights[i] <= 0)
+            continue;
 
         randomValue -= weights[i];
 
@@ -132,14 +154,27 @@ int weightedRandom(double weights[], int count) {
             return i;
     }
 
-    // 부동소수점 계산 및 난수 경계 상황을 대비한 마지막 인덱스 반환
-    return count - 1;
+    // 부동소수점 계산 및 난수 경계 상황을 대비한 마지막 유효 인덱스 반환
+    for (int i = count - 1; i >= 0; i--) {
+        if (weights[i] > 0)
+            return i;
+    }
+
+    return -1;
 }
 
 
 // 6. 최종 식당 추천 함수
 int recommendRestaurant(Restaurant restaurants[], int count,
                         UserSettings *user) {
+
+    // 잘못된 배열이나 사용자 설정이 전달되면 -1 반환
+    if (restaurants == NULL || user == NULL || count <= 0)
+        return -1;
+
+    // 식당 데이터가 저장 가능한 최대 개수를 초과하지 않도록 제한
+    if (count > MAX_RESTAURANTS)
+        count = MAX_RESTAURANTS;
 
     // 필터링을 통과한 식당의 원래 배열 인덱스를 저장
     int candidates[MAX_RESTAURANTS];
@@ -163,7 +198,7 @@ int recommendRestaurant(Restaurant restaurants[], int count,
 
 
     // 2단계: 음식 카테고리별 가중치 계산
-    double categoryWeights[CATEGORY_COUNT] = {0};
+    double categoryWeights[CATEGORY_COUNT] = { 0 };
 
     for (int i = 0; i < CATEGORY_COUNT; i++) {
 
@@ -268,6 +303,10 @@ int recommendRestaurant(Restaurant restaurants[], int count,
 // 7. 식사 완료 후 기록 업데이트
 // 실제로 식사를 마쳤을 때 해당 카테고리의 먹은 횟수를 증가
 void updateEatingHistory(UserSettings *user, Category category) {
+
+    // 잘못된 포인터나 카테고리가 전달되면 기록하지 않음
+    if (user == NULL || category < KOREAN || category >= CATEGORY_COUNT)
+        return;
 
     // 해당 음식 카테고리의 최근 식사 횟수를 1 증가
     user->recentCount[category]++;

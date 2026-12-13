@@ -1,3 +1,4 @@
+
 #ifndef SETTINGS_FILTER_H
 #define SETTINGS_FILTER_H
 
@@ -5,7 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define MAX_RESTAURANTS 100
+#include "restaurant.h"
+
 #define MAX_CATEGORIES 7
 #define SETTINGS_FILE "user_settings.txt"
 
@@ -20,15 +22,6 @@ typedef enum {
     CAT_SNACK         // 분식
 } FoodCategory;
 
-// 식당 정보 구조체 (팀 공통 규격 맞춤)
-typedef struct {
-    char name[100];      // 식당 이름
-    char address[200];   // 주소
-    char category[30];   // 음식 분류
-    double distance;     // 기준 장소로부터 거리 (단위: m)
-    double rating;       // 사용자/외부 별점 (0.0 ~ 5.0)
-    int is_favorite;     // 즐겨찾기 여부 (1: 예, 0: 아니오)
-} Restaurant;
 
 // 정혜승 담당: 사용자 설정값 구조체
 typedef struct {
@@ -38,12 +31,14 @@ typedef struct {
     double min_rating;                 // 최소 허용 별점 (0.0 ~ 5.0)
 } FilterSettings;
 
+
 // 함수 원형 선언
+
 void initDefaultSettings(FilterSettings* settings);
 int saveSettings(const char* filename, const FilterSettings* settings);
 int loadSettings(const char* filename, FilterSettings* settings);
-int isCategoryAllowed(const char* rest_category, const FilterSettings* settings);
-int filterRestaurants(const Restaurant* src_list, int src_count,
-                      Restaurant* dest_list, const FilterSettings* settings);
+int isCategoryAllowed(Category rest_category, const FilterSettings* settings);
+int filterBySettings(const Restaurant* src_list, int src_count,
+                     Restaurant* dest_list, const FilterSettings* settings);
 
 #endif
